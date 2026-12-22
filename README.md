@@ -1,5 +1,9 @@
 # Twiggy Genie
 
+**Live App:** https://twiggy-genie-wine.vercel.app  
+**MCP Endpoint:** `https://twiggy-genie-wine.vercel.app/mcp`  
+**Eval Token Endpoint:** `POST https://twiggy-genie-wine.vercel.app/api/eval/token`
+
 Order food from **any AI assistant over MCP** or through **Genie**, Twiggy's guardrail-enforced AI ordering agent across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Pune, Chennai) with 120 restaurants and 3,000 dishes.
 
 ---
