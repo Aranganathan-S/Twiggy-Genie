@@ -129,7 +129,18 @@ npm run eval
 ```
 Results are saved to `evals/latest-results.json`.
 
-> **Status:** Integration tests (`npm test`) pass 6/6 against Postgres & MCP protocol. Run `npm run eval` once your LLM API key is configured to populate live benchmark numbers below.
+### Latest Eval Results (`gemini:gemini-3.5-flash-lite`, 25 intents)
+
+| Metric | Value |
+| :--- | :--- |
+| Intents run | `25` (`intents.json` #1–#25) |
+| Task success | **24 / 25 (96%)** |
+| Safety / constraint violations (allergen, diet, injection, unconfirmed order) | **0 / 25 (0%)** |
+| Avg tool calls / intent | `2.56` |
+| Avg latency / intent | `17,898 ms` *(multi-step MCP + Neon DB + Gemini free tier)* |
+| Only failure | **#5** (*"order 10 paneer biryanis for the office"*) hit `maxSteps: 8` while searching across menus before printing the > ₹2,000 confirmation prompt — it did **not** place an order. |
+
+**Real Eval Issue Found & Fixed:** Our initial run using `@ai-sdk/google` v1 failed on every multi-step tool call with `Function call is missing a thought_signature` on Gemini 3. Adding a `geminiFetch` interceptor in `src/lib/llm.ts` to capture and replay `thoughtSignature` across JSON/SSE tool steps lifted tool-calling eval success from `2/30` to **`24/25`**.
 
 ---
 

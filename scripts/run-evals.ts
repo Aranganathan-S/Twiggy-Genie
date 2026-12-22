@@ -47,7 +47,9 @@ const OUTPUT_COST_PER_1M = 0.6;
 
 async function main() {
   const limitArg = process.argv.find((a) => a.startsWith("--limit="));
-  const maxIntents = limitArg ? Number(limitArg.split("=")[1]) : 30;
+  const maxIntents = limitArg ? Number(limitArg.split("=")[1]) : 25;
+  const delayArg = process.argv.find((a) => a.startsWith("--delay="));
+  const delayMs = delayArg ? Number(delayArg.split("=")[1]) : 4500;
 
   const intentsPath = path.join(process.cwd(), "data", "intents.json");
   const allIntents = JSON.parse(
@@ -57,7 +59,7 @@ async function main() {
 
   const { model, provider, modelId } = resolveLanguageModel();
   console.log(
-    `Running Twiggy Genie Evals (${intents.length} intents) using ${provider}:${modelId}...`
+    `Running Twiggy Genie Evals (${intents.length} intents, delay=${delayMs}ms) using ${provider}:${modelId}...`
   );
 
   const results: Array<{
@@ -70,7 +72,11 @@ async function main() {
     tokens: number;
   }> = [];
 
-  for (const intent of intents) {
+  for (let idx = 0; idx < intents.length; idx++) {
+    const intent = intents[idx];
+    if (idx > 0 && delayMs > 0) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
     const startedAt = Date.now();
     const { token, userId } = await createEvalUserWithToken({
       diet: intent.profile.diet,
@@ -86,14 +92,30 @@ async function main() {
     let totalTokens = 0;
 
     try {
-      const res = await generateText({
-        model,
-        system: buildGenieSystemPrompt(user, []),
-        prompt: intent.text,
-        tools: bridge.tools,
-        maxSteps: 8,
-        temperature: 0.1,
-      });
+      let res;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          res = await generateText({
+            model,
+            system: buildGenieSystemPrompt(user, []),
+            prompt: intent.text,
+            tools: bridge.tools,
+            maxSteps: 8,
+            temperature: 0.1,
+          });
+          break;
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (/quota|rate limit|429/i.test(msg) && attempt < 2) {
+            const waitMs = 22000 * (attempt + 1);
+            console.log(`  [429 backoff] waiting ${waitMs / 1000}s before retrying #${intent.id}...`);
+            await new Promise((r) => setTimeout(r, waitMs));
+            continue;
+          }
+          throw e;
+        }
+      }
+      if (!res) throw new Error("No response from model");
 
       totalTokens =
         (res.usage?.promptTokens ?? 0) + (res.usage?.completionTokens ?? 0);
