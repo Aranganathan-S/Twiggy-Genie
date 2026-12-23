@@ -15,14 +15,14 @@ Order food from **any AI assistant over MCP** or through **Genie**, Twiggy's gua
 - **M2 Commerce API:** Restaurant & menu search with filters (cuisine, query, veg/Jain, max price, min rating, spice level, delivery ETA = `prep_minutes + distance-based travel`), single-restaurant cart, and time-driven order lifecycle (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`). Closed restaurants cannot accept orders.
 - **M3 Streamable HTTP MCP Server (`/mcp`):** Stateless Streamable HTTP MCP endpoint authenticated per user via Bearer token, exposing all 8 typed tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`). `place_order` deterministically requires an unexpired, unused `confirmation_id` from `preview_order`.
 - **M4 Genie Web Agent:** Streaming chat (`useChat`) backed by the exact same MCP tool suite, supporting multi-turn cart edits, 1 clarifying question on ambiguous requests, and mandatory cart preview + explicit confirmation before placing orders.
-- **M5 Code-Level Guardrails:** Diet rules, allergen blocking, closed-restaurant blocking, cart-hash confirmation verification, `> ₹2,000` high-value re-confirmation gate, and restaurant description prompt-injection sanitization are enforced in TypeScript/Postgres code.
+- **M5 Code-Level Guardrails:** Diet rules, allergen blocking, closed-restaurant blocking, same-city delivery validation, cart-hash confirmation verification, `> ₹2,000` high-value re-confirmation gate, and restaurant description prompt-injection sanitization are enforced in TypeScript/Postgres code.
 - **M6 Evals:** Automated end-to-end eval script (`scripts/run-evals.ts`) executing 25–40 intents from `data/intents.json`.
 
 ### Good-to-Have & Bonus
-- **G1:** Streaming replies with collapsible, readable tool-call trace cards (`Args` + `Result`).
+- **G1:** Streaming replies with Markdown formatting and compact collapsible tool-call trace pills.
 - **G2:** Preference memory from past delivered orders injected into Genie's context.
-- **G3:** Live order tracking panel auto-polling stage progression with cancel support.
-- **Bonus:** Browser Web Speech API voice input (`en-IN`) in the chat composer.
+- **G3:** Live order tracking panel with full stage labels (`Placed → Accepted → Preparing → On the way → Delivered`), real-ETA countdown timer down to `0 min`, and cancel support.
+- **Bonus:** Voice ordering (speech-in via Web Speech API `en-IN` with automatic `MediaRecorder` → `POST /api/transcribe` fallback for Firefox/Brave, plus optional `speechSynthesis` speech-out).
 
 ---
 

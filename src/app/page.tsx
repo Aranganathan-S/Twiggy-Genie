@@ -1,24 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import {
   Utensils,
   Send,
-  Plug,
   UserCog,
   LogOut,
-  Wrench,
   ChevronDown,
   ChevronRight,
   Mic,
   MicOff,
-  Sparkles,
-  ShieldAlert,
+  Volume2,
+  VolumeX,
+  MapPin,
+  Loader2,
+  Check,
+  AlertCircle,
 } from "lucide-react";
 import { AuthView, type AuthUser } from "@/components/AuthView";
-import { McpModal } from "@/components/McpModal";
 import { ProfileModal } from "@/components/ProfileModal";
+import { DietMark } from "@/components/DietMark";
+import {
+  MarkdownText,
+  stripMarkdownForSpeech,
+} from "@/components/MarkdownText";
 import {
   CartAndOrdersPanel,
   type CartState,
@@ -27,12 +33,37 @@ import {
 
 const SAMPLE_PROMPTS = [
   "Order something spicy under ₹300 that arrives in 30 minutes",
-  "Suggest my usual or top-rated safe options in my city",
+  "Suggest top-rated safe dishes in my city",
   "Show me desserts under ₹150",
   "Track my latest order",
 ];
 
-function ToolInvocationCard({
+const TOOL_LABELS: Record<string, string> = {
+  search_restaurants: "Searched restaurants",
+  get_menu: "Checked menu",
+  add_to_cart: "Updated cart",
+  view_cart: "Checked cart",
+  preview_order: "Prepared order preview",
+  place_order: "Placed order",
+  track_order: "Checked order status",
+  cancel_order: "Cancelled order",
+};
+
+interface SpeechRecInstance {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: (e: {
+    resultIndex: number;
+    results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
+  }) => void;
+  onend: () => void;
+  onerror: (e: { error: string }) => void;
+  start: () => void;
+  stop: () => void;
+}
+
+function ToolTracePill({
   toolName,
   state,
   args,
@@ -49,58 +80,50 @@ function ToolInvocationCard({
     result !== null &&
     "ok" in result &&
     (result as { ok?: boolean }).ok === false;
+  const label = TOOL_LABELS[toolName] ?? toolName;
 
   return (
-    <div
-      className={`rounded-xl border text-xs my-1.5 overflow-hidden ${
-        isError
-          ? "border-red-200 bg-red-50/70"
-          : "border-slate-200 bg-slate-50"
-      }`}
-    >
+    <div className="my-1">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full px-3 py-1.5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-100/60"
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border transition cursor-pointer ${
+          isError
+            ? "bg-[#fef3f2] border-[#fecdca] text-[#b42318]"
+            : "bg-[#faf8f5] border-[#e6e1d8] text-[#57534e] hover:border-[#d4cdc0]"
+        }`}
       >
-        <span className="flex items-center gap-2 font-mono font-semibold text-slate-700">
-          <Wrench className="w-3.5 h-3.5 text-orange-500" />
-          {toolName}
-          <span
-            className={`text-[10px] px-1.5 py-0.5 rounded font-sans ${
-              state === "result"
-                ? isError
-                  ? "bg-red-100 text-red-700"
-                  : "bg-emerald-100 text-emerald-700"
-                : "bg-amber-100 text-amber-700"
-            }`}
-          >
-            {state === "result" ? (isError ? "blocked" : "done") : "running"}
-          </span>
-        </span>
-        {open ? (
-          <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+        {state !== "result" ? (
+          <Loader2 className="w-3 h-3 animate-spin text-[#0f5132]" />
+        ) : isError ? (
+          <AlertCircle className="w-3 h-3 text-[#b42318]" />
         ) : (
-          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          <Check className="w-3 h-3 text-[#0f5132]" />
+        )}
+        <span>{label}</span>
+        {open ? (
+          <ChevronDown className="w-3 h-3 opacity-60" />
+        ) : (
+          <ChevronRight className="w-3 h-3 opacity-60" />
         )}
       </button>
 
       {open && (
-        <div className="px-3 pb-2.5 pt-1 border-t border-slate-200/70 space-y-1.5 font-mono text-[11px]">
+        <div className="mt-1.5 p-2.5 rounded-lg bg-[#faf8f5] border border-[#e6e1d8] text-[11px] font-mono space-y-2 max-w-full overflow-hidden">
           <div>
-            <span className="text-slate-500 font-sans font-semibold">
-              Args:
-            </span>
-            <pre className="mt-0.5 bg-white p-2 rounded border border-slate-200 overflow-x-auto max-h-36">
+            <p className="text-[10px] uppercase tracking-wider font-sans font-semibold text-[#78716c] mb-0.5">
+              Input
+            </p>
+            <pre className="bg-white p-2 rounded border border-[#e6e1d8] overflow-x-auto max-h-32 text-[#44403c]">
               {JSON.stringify(args, null, 2)}
             </pre>
           </div>
           {result !== undefined && (
             <div>
-              <span className="text-slate-500 font-sans font-semibold">
-                Result:
-              </span>
-              <pre className="mt-0.5 bg-white p-2 rounded border border-slate-200 overflow-x-auto max-h-48">
+              <p className="text-[10px] uppercase tracking-wider font-sans font-semibold text-[#78716c] mb-0.5">
+                Output
+              </p>
+              <pre className="bg-white p-2 rounded border border-[#e6e1d8] overflow-x-auto max-h-44 text-[#44403c]">
                 {JSON.stringify(result, null, 2)}
               </pre>
             </div>
@@ -111,15 +134,35 @@ function ToolInvocationCard({
   );
 }
 
-export default function HomePage() {
-  const [authChecked, setAuthChecked] = useState(false);
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [mcpToken, setMcpToken] = useState<string>("");
+function GenieWorkspace({
+  user,
+  onUserUpdated,
+  onLogout,
+}: {
+  user: AuthUser;
+  onUserUpdated: (user: AuthUser) => void;
+  onLogout: () => Promise<void>;
+}) {
   const [cart, setCart] = useState<CartState | null>(null);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
-  const [showMcpModal, setShowMcpModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [listening, setListening] = useState(false);
+
+  // Voice state
+  const [voiceMode, setVoiceMode] = useState<
+    "idle" | "listening" | "recording" | "transcribing"
+  >("idle");
+  const [voiceMessage, setVoiceMessage] = useState<{
+    type: "info" | "error";
+    text: string;
+  } | null>(null);
+  const [speakReplies, setSpeakReplies] = useState(false);
+
+  const recognitionRef = useRef<SpeechRecInstance | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const baseInputRef = useRef<string>("");
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const refreshCommerceState = useCallback(async () => {
     try {
@@ -140,40 +183,56 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch("/api/profile");
-        if (res.ok) {
-          const data = await res.json();
-          setUser(data.user);
-          setMcpToken(data.mcpToken);
-        }
-      } finally {
-        setAuthChecked(true);
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
     refreshCommerceState();
-  }, [user, refreshCommerceState]);
+  }, [refreshCommerceState]);
 
-  // Poll active orders every 4s for live status transitions (G3)
+  // Poll active orders every 15s to stay in sync with real-ETA lifecycle stages
   useEffect(() => {
-    if (!user) return;
     const hasActiveOrder = orders.some(
       (o) => o.status !== "DELIVERED" && o.status !== "CANCELLED"
     );
     if (!hasActiveOrder) return;
-    const timer = setInterval(refreshCommerceState, 4000);
+    const timer = setInterval(refreshCommerceState, 15_000);
     return () => clearInterval(timer);
-  }, [user, orders, refreshCommerceState]);
+  }, [orders, refreshCommerceState]);
+
+  // Stop any active mic / speech synthesis on unmount (e.g. logout/account switch)
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      if (
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive"
+      ) {
+        mediaRecorderRef.current.stop();
+      }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const speakText = useCallback(
+    (raw: string) => {
+      if (!speakReplies || typeof window === "undefined") return;
+      if (!("speechSynthesis" in window)) return;
+      const cleaned = stripMarkdownForSpeech(raw);
+      if (!cleaned) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(cleaned);
+      utter.lang = "en-IN";
+      utter.rate = 1.02;
+      window.speechSynthesis.speak(utter);
+    },
+    [speakReplies]
+  );
 
   const {
     messages,
     input,
     setInput,
+    setMessages,
     handleInputChange,
     handleSubmit,
     isLoading,
@@ -181,162 +240,366 @@ export default function HomePage() {
     append,
   } = useChat({
     api: "/api/chat",
-    onFinish: () => {
+    id: `genie-chat-${user.id}`,
+    onFinish: (message) => {
       refreshCommerceState();
+      if (message.role === "assistant" && message.content) {
+        speakText(message.content);
+      }
     },
     onToolCall: () => {
       setTimeout(refreshCommerceState, 250);
     },
   });
 
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    setUser(null);
-    setMcpToken("");
-    setCart(null);
-    setOrders([]);
-  }
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isLoading]);
 
-  function startVoiceInput() {
+  const stopMediaRecording = useCallback(() => {
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state !== "inactive"
+    ) {
+      mediaRecorderRef.current.stop();
+    }
+  }, []);
+
+  const startMediaFallback = useCallback(async () => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setVoiceMessage({
+        type: "error",
+        text: "Microphone recording isn't supported in this browser. Try Chrome, Edge, or Safari.",
+      });
+      setVoiceMode("idle");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : MediaRecorder.isTypeSupported("audio/mp4")
+            ? "audio/mp4"
+            : "";
+
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        const mimeType = recorder.mimeType || "audio/webm";
+        const blob = new Blob(audioChunksRef.current, { type: mimeType });
+        audioChunksRef.current = [];
+
+        if (blob.size === 0) {
+          setVoiceMode("idle");
+          setVoiceMessage({
+            type: "error",
+            text: "No audio captured. Please try speaking again.",
+          });
+          return;
+        }
+
+        setVoiceMode("transcribing");
+        setVoiceMessage({ type: "info", text: "Transcribing your voice..." });
+        try {
+          const form = new FormData();
+          form.append("audio", blob, "voice.webm");
+          const res = await fetch("/api/transcribe", {
+            method: "POST",
+            body: form,
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || "Transcription failed.");
+          }
+          const transcript = (data.transcript ?? "").trim();
+          if (!transcript) {
+            setVoiceMessage({
+              type: "error",
+              text: "No speech detected. Try speaking closer to the mic.",
+            });
+          } else {
+            setInput((prev) =>
+              prev.trim() ? `${prev.trim()} ${transcript}` : transcript
+            );
+            setVoiceMessage(null);
+          }
+        } catch (err) {
+          setVoiceMessage({
+            type: "error",
+            text:
+              err instanceof Error
+                ? err.message
+                : "Could not transcribe audio.",
+          });
+        } finally {
+          setVoiceMode("idle");
+        }
+      };
+
+      recorder.start();
+      setVoiceMode("recording");
+      setVoiceMessage({
+        type: "info",
+        text: "Recording... tap the mic again when finished.",
+      });
+    } catch (err) {
+      setVoiceMode("idle");
+      const name = err instanceof Error ? err.name : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        setVoiceMessage({
+          type: "error",
+          text: "Microphone permission blocked. Allow mic access in your browser settings.",
+        });
+      } else {
+        setVoiceMessage({
+          type: "error",
+          text: "Could not access microphone. Check that a mic is connected.",
+        });
+      }
+    }
+  }, [setInput]);
+
+  const toggleVoiceInput = useCallback(() => {
+    setVoiceMessage(null);
+
+    // Stop if already listening/recording
+    if (voiceMode === "listening" && recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+    if (voiceMode === "recording") {
+      stopMediaRecording();
+      return;
+    }
+    if (voiceMode === "transcribing") {
+      return;
+    }
+
     const win = window as unknown as {
-      SpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onend: () => void;
-        onerror: () => void;
-        start: () => void;
-      };
-      webkitSpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onend: () => void;
-        onerror: () => void;
-        start: () => void;
-      };
+      SpeechRecognition?: new () => SpeechRecInstance;
+      webkitSpeechRecognition?: new () => SpeechRecInstance;
     };
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!SpeechRec) return;
 
-    const rec = new SpeechRec();
-    rec.lang = "en-IN";
-    rec.interimResults = false;
-    setListening(true);
-    rec.onresult = (e) => {
-      const transcript = e.results?.[0]?.[0]?.transcript;
-      if (transcript) {
-        setInput(transcript);
-      }
-    };
-    rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
-    rec.start();
+    // Fallback to MediaRecorder + /api/transcribe when Web Speech API isn't supported
+    if (!SpeechRec) {
+      void startMediaFallback();
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = "en-IN";
+      rec.interimResults = true;
+      rec.continuous = false;
+      baseInputRef.current = input.trim();
+      recognitionRef.current = rec;
+
+      rec.onresult = (e) => {
+        let finalText = "";
+        let interimText = "";
+        for (let i = 0; i < e.results.length; i++) {
+          const piece = e.results[i][0]?.transcript ?? "";
+          if (e.results[i].isFinal) {
+            finalText += piece;
+          } else {
+            interimText += piece;
+          }
+        }
+        const combined = [baseInputRef.current, (finalText + interimText).trim()]
+          .filter(Boolean)
+          .join(" ");
+        setInput(combined);
+      };
+
+      rec.onerror = (ev) => {
+        recognitionRef.current = null;
+        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+          setVoiceMode("idle");
+          setVoiceMessage({
+            type: "error",
+            text: "Microphone permission blocked. Allow mic access in your browser settings.",
+          });
+          return;
+        }
+        if (ev.error === "no-speech") {
+          setVoiceMode("idle");
+          setVoiceMessage({
+            type: "error",
+            text: "No speech detected. Tap the mic and speak clearly.",
+          });
+          return;
+        }
+        // On network/browser speech errors (common in Brave/arc), transparently fall back to server transcription
+        if (ev.error === "network" || ev.error === "audio-capture") {
+          void startMediaFallback();
+          return;
+        }
+        setVoiceMode("idle");
+        setVoiceMessage({
+          type: "error",
+          text: `Voice input error (${ev.error}). Try again or type your message.`,
+        });
+      };
+
+      rec.onend = () => {
+        recognitionRef.current = null;
+        setVoiceMode((cur) => (cur === "listening" ? "idle" : cur));
+        setVoiceMessage((cur) => (cur?.type === "info" ? null : cur));
+      };
+
+      rec.start();
+      setVoiceMode("listening");
+      setVoiceMessage({
+        type: "info",
+        text: "Listening (en-IN)... tap the mic to stop.",
+      });
+    } catch {
+      void startMediaFallback();
+    }
+  }, [voiceMode, input, setInput, startMediaFallback, stopMediaRecording]);
+
+  async function handleSignOut() {
+    setMessages([]);
+    setInput("");
+    setCart(null);
+    setOrders([]);
+    await onLogout();
   }
 
-  if (!authChecked) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
-        Loading Twiggy Genie...
-      </div>
-    );
-  }
+  const dietLabel =
+    user.diet === "veg"
+      ? "Veg"
+      : user.diet === "jain"
+        ? "Jain"
+        : user.diet === "eggetarian"
+          ? "Egg"
+          : "Non-Veg";
 
-  if (!user) {
-    return (
-      <AuthView
-        onAuthenticated={(u, tok) => {
-          setUser(u);
-          setMcpToken(tok);
-        }}
-      />
-    );
-  }
+  const shortAddress =
+    user.address.length > 26 ? `${user.address.slice(0, 26)}…` : user.address;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-orange-500 text-white flex items-center justify-center shadow-sm">
-            <Utensils className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="font-bold text-slate-900 leading-tight">
-              Twiggy Genie
-            </h1>
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-              <span className="font-semibold text-orange-600">{user.city}</span>
-              <span>·</span>
-              <span className="uppercase bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-semibold">
-                {user.diet}
-              </span>
-              <span>·</span>
-              <span>Budget ₹{user.defaultBudget}</span>
-              {user.allergens.length > 0 && (
-                <>
-                  <span>·</span>
-                  <span className="bg-red-50 text-red-700 px-1.5 py-0.5 rounded font-medium">
-                    No {user.allergens.join(", ")}
-                  </span>
-                </>
-              )}
+    <div className="min-h-screen flex flex-col bg-[#faf8f5]">
+      {/* Compact consumer header */}
+      <header className="sticky top-0 z-20 bg-white border-b border-[#e6e1d8] px-4 lg:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#0f5132] text-white flex items-center justify-center">
+              <Utensils className="w-4 h-4" />
             </div>
+            <span
+              className="font-bold text-lg tracking-tight text-[#1c1917]"
+              style={{ fontFamily: "var(--font-display), Georgia, serif" }}
+            >
+              Twiggy
+            </span>
           </div>
+
+          <div className="hidden sm:block h-5 w-px bg-[#e6e1d8]" />
+
+          <button
+            type="button"
+            onClick={() => setShowProfileModal(true)}
+            className="hidden sm:flex items-center gap-1.5 text-left min-w-0 hover:bg-[#faf8f5] px-2 py-1 rounded-lg transition cursor-pointer"
+          >
+            <MapPin className="w-3.5 h-3.5 text-[#0f5132] shrink-0" />
+            <span className="text-xs font-semibold text-[#1c1917] shrink-0">
+              {user.city}
+            </span>
+            <span className="text-xs text-[#78716c] truncate">
+              · {shortAddress}
+            </span>
+          </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#faf8f5] border border-[#e6e1d8] text-xs text-[#44403c]">
+            <DietMark type={user.diet} size="xs" />
+            <span className="font-medium">{dietLabel}</span>
+            <span className="text-[#d4cdc0]">|</span>
+            <span className="tabular-nums">₹{user.defaultBudget}</span>
+            {user.allergens.length > 0 && (
+              <>
+                <span className="text-[#d4cdc0]">|</span>
+                <span className="text-[#b42318] font-medium">
+                  No {user.allergens.join(", ")}
+                </span>
+              </>
+            )}
+          </div>
+
           <button
-            onClick={() => setShowMcpModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 text-xs font-semibold cursor-pointer"
-          >
-            <Plug className="w-3.5 h-3.5" />
-            MCP Connect
-          </button>
-          <button
+            type="button"
             onClick={() => setShowProfileModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#e6e1d8] bg-white hover:bg-[#faf8f5] text-[#1c1917] text-xs font-medium cursor-pointer transition"
           >
-            <UserCog className="w-3.5 h-3.5" />
+            <UserCog className="w-3.5 h-3.5 text-[#665e54]" />
             Profile
           </button>
           <button
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs cursor-pointer"
+            type="button"
+            onClick={handleSignOut}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#e6e1d8] bg-white hover:bg-[#fef3f2] hover:border-[#fecdca] hover:text-[#b42318] text-[#665e54] text-xs font-medium cursor-pointer transition"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Sign Out
+            <span className="hidden sm:inline">Sign out</span>
           </button>
         </div>
       </header>
 
       {/* Main Split Workspace */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 lg:p-6 grid lg:grid-cols-12 gap-5 overflow-hidden">
-        {/* Genie Chat */}
-        <section className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col h-[calc(100vh-8.5rem)]">
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 lg:p-6 grid lg:grid-cols-12 gap-5">
+        {/* Chat Column */}
+        <section className="lg:col-span-8 bg-white rounded-xl border border-[#e6e1d8] flex flex-col h-[calc(100vh-7rem)] min-h-[520px] overflow-hidden">
+          <div className="flex-1 overflow-y-auto clean-scroll px-4 sm:px-6 py-5 space-y-4">
             {messages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto py-8">
-                <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center mb-3">
-                  <Sparkles className="w-6 h-6" />
-                </div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Hi {user.name.split(" ")[0]}, what are you craving?
+              <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto py-8">
+                <h2
+                  className="text-2xl font-bold text-[#1c1917] tracking-tight"
+                  style={{ fontFamily: "var(--font-display), Georgia, serif" }}
+                >
+                  What are you craving, {user.name.split(" ")[0]}?
                 </h2>
-                <p className="text-xs text-slate-500 mt-1 mb-5">
-                  I use Twiggy&apos;s live MCP tools to search safe restaurants
-                  in {user.city}, filter out your allergens, preview totals, and
-                  wait for your confirmation before ordering.
+                <p className="text-sm text-[#665e54] mt-1.5 mb-6 max-w-md">
+                  Tell Genie what you feel like eating in {user.city}. Your{" "}
+                  {dietLabel.toLowerCase()} diet
+                  {user.allergens.length > 0
+                    ? ` and ${user.allergens.join(", ")} allergy rules`
+                    : ""}{" "}
+                  are always applied automatically.
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
                   {SAMPLE_PROMPTS.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
                       onClick={() => append({ role: "user", content: prompt })}
-                      className="text-left text-xs p-3 rounded-xl border border-slate-200 hover:border-orange-300 hover:bg-orange-50/50 text-slate-700 transition cursor-pointer"
+                      className="text-left text-xs px-3.5 py-3 rounded-lg border border-[#e6e1d8] bg-[#faf8f5] hover:bg-[#eaf3ee] hover:border-[#bfd8ca] text-[#44403c] font-medium transition cursor-pointer"
                     >
-                      &ldquo;{prompt}&rdquo;
+                      {prompt}
                     </button>
                   ))}
                 </div>
@@ -350,28 +613,27 @@ export default function HomePage() {
                   }`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
+                    className={`max-w-[85%] rounded-xl px-4 py-3 text-sm ${
                       m.role === "user"
-                        ? "bg-orange-500 text-white"
-                        : "bg-slate-100 text-slate-900"
+                        ? "bg-[#0f5132] text-white"
+                        : "bg-[#f7f5f0] border border-[#e6e1d8] text-[#1c1917]"
                     }`}
                   >
                     {m.parts ? (
                       m.parts.map((part, idx) => {
                         if (part.type === "text") {
                           return (
-                            <div
+                            <MarkdownText
                               key={idx}
-                              className="whitespace-pre-wrap leading-relaxed"
-                            >
-                              {part.text}
-                            </div>
+                              content={part.text}
+                              invert={m.role === "user"}
+                            />
                           );
                         }
                         if (part.type === "tool-invocation") {
                           const inv = part.toolInvocation;
                           return (
-                            <ToolInvocationCard
+                            <ToolTracePill
                               key={inv.toolCallId}
                               toolName={inv.toolName}
                               state={inv.state}
@@ -385,65 +647,149 @@ export default function HomePage() {
                         return null;
                       })
                     ) : (
-                      <div className="whitespace-pre-wrap leading-relaxed">
-                        {m.content}
-                      </div>
+                      <MarkdownText
+                        content={m.content}
+                        invert={m.role === "user"}
+                      />
                     )}
                   </div>
                 </div>
               ))
             )}
 
+            {isLoading && (
+              <div className="flex justify-start">
+                <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#f7f5f0] border border-[#e6e1d8] text-xs text-[#665e54]">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0f5132]" />
+                  Checking menus and availability...
+                </div>
+              </div>
+            )}
+
             {chatError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2">
-                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="px-3.5 py-2.5 rounded-lg bg-[#fef3f2] border border-[#fecdca] text-[#b42318] text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold">Genie could not reach the LLM</p>
+                  <p className="font-semibold">Couldn&apos;t get a response</p>
                   <p className="mt-0.5">{chatError.message}</p>
                 </div>
               </div>
             )}
+            <div ref={messagesEndRef} />
           </div>
 
+          {/* Voice status / error feedback strip */}
+          {voiceMessage && (
+            <div
+              className={`mx-4 mb-2 px-3 py-1.5 rounded-lg text-xs flex items-center gap-2 ${
+                voiceMessage.type === "error"
+                  ? "bg-[#fef3f2] border border-[#fecdca] text-[#b42318]"
+                  : "bg-[#eaf3ee] border border-[#bfd8ca] text-[#0f5132]"
+              }`}
+            >
+              {voiceMessage.type === "error" ? (
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              ) : voiceMode === "transcribing" ? (
+                <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+              ) : (
+                <Mic className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{voiceMessage.text}</span>
+            </div>
+          )}
+
+          {/* Composer */}
           <form
-            onSubmit={handleSubmit}
-            className="p-3 border-t border-slate-200 flex items-center gap-2"
+            onSubmit={(e) => {
+              if (voiceMode === "listening" && recognitionRef.current) {
+                recognitionRef.current.stop();
+              }
+              handleSubmit(e);
+            }}
+            className="p-3 border-t border-[#e6e1d8] bg-white flex items-center gap-2"
           >
             <button
               type="button"
-              onClick={startVoiceInput}
-              title="Voice input (Speech-to-Text)"
-              className={`p-2.5 rounded-xl border transition cursor-pointer ${
-                listening
-                  ? "bg-red-50 border-red-300 text-red-600 animate-pulse"
-                  : "border-slate-200 text-slate-500 hover:bg-slate-50"
+              onClick={toggleVoiceInput}
+              disabled={voiceMode === "transcribing"}
+              title={
+                voiceMode === "listening" || voiceMode === "recording"
+                  ? "Stop voice input"
+                  : "Speak your order"
+              }
+              aria-label={
+                voiceMode === "listening" || voiceMode === "recording"
+                  ? "Stop voice input"
+                  : "Start voice input"
+              }
+              className={`p-2.5 rounded-lg border transition cursor-pointer disabled:opacity-50 ${
+                voiceMode === "listening" || voiceMode === "recording"
+                  ? "bg-[#fef3f2] border-[#fecdca] text-[#b42318] animate-pulse"
+                  : "border-[#e6e1d8] bg-[#faf8f5] text-[#57534e] hover:border-[#0f5132] hover:text-[#0f5132]"
               }`}
             >
-              {listening ? (
+              {voiceMode === "transcribing" ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : voiceMode === "listening" || voiceMode === "recording" ? (
                 <MicOff className="w-4 h-4" />
               ) : (
                 <Mic className="w-4 h-4" />
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSpeakReplies((s) => {
+                  if (s && typeof window !== "undefined" && "speechSynthesis" in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                  return !s;
+                });
+              }}
+              title={
+                speakReplies
+                  ? "Mute spoken replies"
+                  : "Read Genie replies aloud"
+              }
+              aria-label={
+                speakReplies
+                  ? "Mute spoken replies"
+                  : "Read Genie replies aloud"
+              }
+              className={`p-2.5 rounded-lg border transition cursor-pointer ${
+                speakReplies
+                  ? "bg-[#eaf3ee] border-[#bfd8ca] text-[#0f5132]"
+                  : "border-[#e6e1d8] bg-[#faf8f5] text-[#78716c] hover:text-[#1c1917]"
+              }`}
+            >
+              {speakReplies ? (
+                <Volume2 className="w-4 h-4" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+            </button>
+
             <input
               value={input}
               onChange={handleInputChange}
-              placeholder={`Ask Genie in ${user.city} (e.g. "spicy veg under ₹300, make it two, confirm")...`}
-              className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+              placeholder={`Message Genie (${user.city})...`}
+              className="flex-1 rounded-lg border border-[#d4cdc0] bg-[#faf8f5] focus:bg-white px-3.5 py-2.5 text-sm text-[#1c1917] placeholder:text-[#8c8479] focus:outline-none focus:border-[#0f5132] focus:ring-2 focus:ring-[#0f5132]/15"
             />
+
             <button
               type="submit"
               disabled={isLoading || !input.trim()}
-              className="bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white px-4 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+              className="bg-[#0f5132] hover:bg-[#0b3d26] disabled:opacity-45 text-white px-4 py-2.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <Send className="w-4 h-4" />
-              {isLoading ? "..." : "Send"}
+              <span className="hidden sm:inline">Send</span>
             </button>
           </form>
         </section>
 
-        {/* Right Panel: Live Cart + Live Order Tracker */}
-        <aside className="lg:col-span-4 h-[calc(100vh-8.5rem)]">
+        {/* Right Panel: Cart & Orders */}
+        <aside className="lg:col-span-4 h-[calc(100vh-7rem)] min-h-[520px]">
           <CartAndOrdersPanel
             cart={cart}
             orders={orders}
@@ -452,19 +798,68 @@ export default function HomePage() {
         </aside>
       </main>
 
-      {showMcpModal && (
-        <McpModal mcpToken={mcpToken} onClose={() => setShowMcpModal(false)} />
-      )}
       {showProfileModal && (
         <ProfileModal
           user={user}
           onUpdated={(u) => {
-            setUser(u);
+            onUserUpdated(u);
             refreshCommerceState();
           }}
           onClose={() => setShowProfileModal(false)}
         />
       )}
     </div>
+  );
+}
+
+export default function HomePage() {
+  const [authChecked, setAuthChecked] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch("/api/profile");
+        if (res.ok) {
+          const data = await res.json();
+          setUser(data.user);
+        }
+      } finally {
+        setAuthChecked(true);
+      }
+    })();
+  }, []);
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+  }
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-[#faf8f5] flex items-center justify-center text-sm text-[#665e54]">
+        Loading Twiggy Genie...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthView
+        onAuthenticated={(u) => {
+          setUser(u);
+        }}
+      />
+    );
+  }
+
+  // key={user.id} guarantees complete isolation of chat, cart, and order UI state when switching accounts
+  return (
+    <GenieWorkspace
+      key={user.id}
+      user={user}
+      onUserUpdated={setUser}
+      onLogout={handleLogout}
+    />
   );
 }

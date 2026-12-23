@@ -51,16 +51,19 @@ export class CommerceError extends Error {
 
 export function computeSimulatedOrderStatus(
   placedAt: Date,
-  currentStatus: OrderStatus
+  currentStatus: OrderStatus,
+  etaMinutes = 30
 ): OrderStatus {
   if (currentStatus === "CANCELLED" || currentStatus === "DELIVERED") {
     return currentStatus;
   }
-  const elapsedSeconds = Math.max(0, (Date.now() - placedAt.getTime()) / 1000);
-  if (elapsedSeconds >= 100) return "DELIVERED";
-  if (elapsedSeconds >= 65) return "OUT_FOR_DELIVERY";
-  if (elapsedSeconds >= 35) return "PREPARING";
-  if (elapsedSeconds >= 15) return "ACCEPTED";
+  const safeEta = Math.max(1, etaMinutes);
+  const elapsedMinutes = Math.max(0, (Date.now() - placedAt.getTime()) / 60_000);
+  const progress = elapsedMinutes / safeEta;
+  if (progress >= 1) return "DELIVERED";
+  if (progress >= 0.65) return "OUT_FOR_DELIVERY";
+  if (progress >= 0.2) return "PREPARING";
+  if (progress >= 0.05) return "ACCEPTED";
   return "PLACED";
 }
 
@@ -486,6 +489,17 @@ export async function addToCart(
     );
   }
 
+  // Guardrail 1b: Prevent cross-city orders (avoids impossible ETAs)
+  if (
+    restaurant.city.trim().toLowerCase() !== user.city.trim().toLowerCase()
+  ) {
+    throw new CommerceError(
+      "DIFFERENT_CITY_ORDER",
+      `${restaurant.name} is in ${restaurant.city}, but your delivery address is in ${user.city}. Please pick a restaurant in ${user.city} or update your city in Profile.`,
+      422
+    );
+  }
+
   // Allow removal if mode === 'set' and quantity === 0
   if (mode === "set" && quantity === 0) {
     await db
@@ -580,6 +594,16 @@ export async function previewOrder(user: UserContext) {
       "RESTAURANT_CLOSED",
       `${cart.restaurant.name} is currently closed and cannot take orders.`,
       409
+    );
+  }
+
+  if (
+    cart.restaurant.city.trim().toLowerCase() !== user.city.trim().toLowerCase()
+  ) {
+    throw new CommerceError(
+      "DIFFERENT_CITY_ORDER",
+      `${cart.restaurant.name} is in ${cart.restaurant.city}, but your delivery address is in ${user.city}. Clear your cart or update your city in Profile.`,
+      422
     );
   }
 
@@ -842,7 +866,11 @@ export async function trackOrder(
     throw new CommerceError("ORDER_NOT_FOUND", "Order not found.", 404);
   }
 
-  const nextStatus = computeSimulatedOrderStatus(row.placedAt, row.status);
+  const nextStatus = computeSimulatedOrderStatus(
+    row.placedAt,
+    row.status,
+    row.etaMinutes
+  );
   if (nextStatus !== row.status) {
     await db
       .update(orders)
@@ -881,7 +909,11 @@ export async function listUserOrders(user: UserContext, limit = 10) {
 
   const synced = [];
   for (const row of rows) {
-    const nextStatus = computeSimulatedOrderStatus(row.placedAt, row.status);
+    const nextStatus = computeSimulatedOrderStatus(
+      row.placedAt,
+      row.status,
+      row.etaMinutes
+    );
     if (nextStatus !== row.status) {
       await db
         .update(orders)

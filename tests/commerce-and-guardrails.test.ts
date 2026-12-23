@@ -170,23 +170,40 @@ describe("Twiggy Genie Commerce, Guardrails & MCP", () => {
     await db.delete(users).where(eq(users.id, user.id));
   });
 
-  it("simulates time-driven order lifecycle stages deterministically", () => {
+  it("blocks cross-city orders to prevent impossible ETAs", async () => {
+    const { token } = await createEvalUserWithToken({
+      diet: "nonveg",
+      allergens: [],
+      city: "Mumbai",
+      budget: 1000,
+    });
+    const user = (await getUserByToken(token))!;
+    // R108 is in Chennai; D2682 is from R108
+    await expect(
+      addToCart(user, { dishId: "D2682", quantity: 1 })
+    ).rejects.toMatchObject({ code: "DIFFERENT_CITY_ORDER" });
+    await db.delete(users).where(eq(users.id, user.id));
+  });
+
+  it("simulates order lifecycle stages proportional to actual ETA", () => {
     const now = Date.now();
-    expect(computeSimulatedOrderStatus(new Date(now - 5_000), "PLACED")).toBe(
-      "PLACED"
-    );
-    expect(computeSimulatedOrderStatus(new Date(now - 20_000), "PLACED")).toBe(
-      "ACCEPTED"
-    );
-    expect(computeSimulatedOrderStatus(new Date(now - 45_000), "PLACED")).toBe(
-      "PREPARING"
-    );
-    expect(computeSimulatedOrderStatus(new Date(now - 75_000), "PLACED")).toBe(
-      "OUT_FOR_DELIVERY"
-    );
-    expect(computeSimulatedOrderStatus(new Date(now - 120_000), "PLACED")).toBe(
-      "DELIVERED"
-    );
+    const min = 60_000;
+    const eta = 40;
+    expect(
+      computeSimulatedOrderStatus(new Date(now - 1 * min), "PLACED", eta)
+    ).toBe("PLACED");
+    expect(
+      computeSimulatedOrderStatus(new Date(now - 4 * min), "PLACED", eta)
+    ).toBe("ACCEPTED");
+    expect(
+      computeSimulatedOrderStatus(new Date(now - 15 * min), "PLACED", eta)
+    ).toBe("PREPARING");
+    expect(
+      computeSimulatedOrderStatus(new Date(now - 30 * min), "PLACED", eta)
+    ).toBe("OUT_FOR_DELIVERY");
+    expect(
+      computeSimulatedOrderStatus(new Date(now - 41 * min), "PLACED", eta)
+    ).toBe("DELIVERED");
   });
 
   it("exposes all 8 MCP tools end-to-end over MCP protocol", async () => {

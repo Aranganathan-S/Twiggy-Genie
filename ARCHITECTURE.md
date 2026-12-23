@@ -115,7 +115,7 @@ Prompt instructions alone are probabilistic and vulnerable to multi-turn drift o
 ### Code-Enforced Guardrails (Defense in Depth)
 All safety rules run inside `src/lib/guardrails.ts` and `src/lib/commerce.ts` regardless of which LLM or external MCP client invokes the tools:
 1. **Diet & Allergen Blocking:** `add_to_cart`, `preview_order`, and `place_order` deterministically reject dishes incompatible with `user.diet` (`jain`, `veg`, `eggetarian`, `nonveg`) or matching any normalized token in `user.allergens`.
-2. **Closed Restaurants:** `is_open === false` blocks `add_to_cart`, `preview_order`, and `place_order`.
+2. **Closed Restaurants & Same-City Delivery:** `is_open === false` blocks `add_to_cart`, `preview_order`, and `place_order`; ordering from a restaurant outside `user.city` is blocked (`DIFFERENT_CITY_ORDER`), and switching cities in Profile clears stale cart items.
 3. **High-Value Gate (> ₹2,000):** `preview_order` flags `requiresHighValueConfirmation = true` above ₹2,000; `place_order` rejects unless `confirm_high_value: true` is explicitly passed after user re-confirmation.
 4. **Prompt Injection Sanitization:** `sanitizeUntrustedText` strips instruction-override payloads from restaurant descriptions before returning tool output, while code guardrails guarantee malicious text cannot alter delivery addresses, restaurant status, or confirmation requirements.
 
@@ -125,5 +125,5 @@ All safety rules run inside `src/lib/guardrails.ts` and `src/lib/commerce.ts` re
 
 ### Vercel Serverless Trade-offs
 1. **Stateless Streamable HTTP MCP (`/mcp`):** Instead of holding in-memory MCP sessions (which break across Vercel lambda invocations), `/mcp` instantiates a stateless `WebStandardStreamableHTTPServerTransport` per request authenticated via Bearer token against PostgreSQL.
-2. **Time-Driven Order Simulator:** Instead of background `setInterval` timers (which freeze when serverless invocations end), `track_order` computes elapsed time since `placed_at` (`0-15s PLACED → 15-35s ACCEPTED → 35-65s PREPARING → 65-100s OUT_FOR_DELIVERY → 100s+ DELIVERED`) and persists status progression lazily on read.
+2. **Time-Driven Order Simulator (Real ETA Pacing):** Instead of background `setInterval` timers (which freeze when serverless invocations end), `track_order` computes elapsed time as a fraction of the order's actual `eta_minutes` (`0–5% PLACED → 5–20% ACCEPTED → 20–65% PREPARING → 65–100% OUT_FOR_DELIVERY → 100%+ DELIVERED`) and persists status progression lazily on read, while the UI displays a live countdown from `eta_minutes` down to `0 min`.
 3. **In-Process MCP Client for Genie:** `/api/chat` connects a real `@modelcontextprotocol/sdk` `Client` over `InMemoryTransport` to `createTwiggyMcpServer(user)`—ensuring Genie exercises the exact MCP protocol and tool schemas without extra serverless loopback latency.

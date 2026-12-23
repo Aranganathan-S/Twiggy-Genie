@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, UserCog } from "lucide-react";
+import { X, MapPin } from "lucide-react";
 import { SUPPORTED_CITIES } from "@/lib/geo";
 import type { AuthUser } from "./AuthView";
 
@@ -32,6 +32,8 @@ export function ProfileModal({
   const [defaultBudget, setDefaultBudget] = useState(user.defaultBudget);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const cityChanged = city.toLowerCase() !== user.city.toLowerCase();
 
   const toggleAllergen = (a: string) => {
     setAllergens((prev) =>
@@ -68,49 +70,54 @@ export function ProfileModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <UserCog className="w-5 h-5 text-orange-500" />
-            Delivery &amp; Diet Profile
-          </h2>
+    <div className="fixed inset-0 z-50 bg-[#1c1917]/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl max-w-md w-full p-6 border border-[#e6e1d8] shadow-xl">
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h2 className="text-base font-bold text-[#1c1917]">
+              Delivery &amp; Diet Preferences
+            </h2>
+            <p className="text-xs text-[#665e54] mt-0.5">
+              Used to filter dishes and calculate delivery time.
+            </p>
+          </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+            aria-label="Close profile dialog"
+            className="p-1 rounded-md text-[#665e54] hover:text-[#1c1917] hover:bg-[#f3f0ea] cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {error && (
-          <div className="mb-3 p-2.5 rounded-lg bg-red-50 text-red-700 text-xs">
+          <div className="mb-3 px-3 py-2 rounded-lg bg-[#fef3f2] border border-[#fecdca] text-[#b42318] text-xs font-medium">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSave} className="space-y-3.5">
+        <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-[#44403c] mb-1">
               Name
             </label>
             <input
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#d4cdc0] px-3 py-2 text-sm text-[#1c1917] focus:outline-none focus:border-[#0f5132]"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#44403c] mb-1">
                 City
               </label>
               <select
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                className="w-full rounded-lg border border-[#d4cdc0] px-3 py-2 text-sm bg-white text-[#1c1917] focus:outline-none focus:border-[#0f5132]"
               >
                 {SUPPORTED_CITIES.map((c) => (
                   <option key={c} value={c}>
@@ -120,15 +127,15 @@ export function ProfileModal({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#44403c] mb-1">
                 Diet
               </label>
               <select
                 value={diet}
                 onChange={(e) => setDiet(e.target.value as AuthUser["diet"])}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                className="w-full rounded-lg border border-[#d4cdc0] px-3 py-2 text-sm bg-white text-[#1c1917] focus:outline-none focus:border-[#0f5132]"
               >
-                <option value="veg">Veg</option>
+                <option value="veg">Vegetarian</option>
                 <option value="jain">Jain</option>
                 <option value="eggetarian">Eggetarian</option>
                 <option value="nonveg">Non-Veg</option>
@@ -136,20 +143,27 @@ export function ProfileModal({
             </div>
           </div>
 
+          {cityChanged && (
+            <p className="text-[11px] text-[#b45309] bg-[#fef6e7] border border-[#f5d59c] px-2.5 py-1.5 rounded-md flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              Switching cities will clear any items in your current cart.
+            </p>
+          )}
+
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-[#44403c] mb-1">
               Delivery Address
             </label>
             <input
               required
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#d4cdc0] px-3 py-2 text-sm text-[#1c1917] focus:outline-none focus:border-[#0f5132]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-[#44403c] mb-1">
               Default Budget (₹)
             </label>
             <input
@@ -157,13 +171,13 @@ export function ProfileModal({
               min={50}
               value={defaultBudget}
               onChange={(e) => setDefaultBudget(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#d4cdc0] px-3 py-2 text-sm text-[#1c1917] tabular-nums focus:outline-none focus:border-[#0f5132]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">
-              Allergens
+            <label className="block text-xs font-medium text-[#44403c] mb-1.5">
+              Allergens to Exclude
             </label>
             <div className="flex flex-wrap gap-1.5">
               {ALLERGEN_OPTIONS.map((a) => {
@@ -173,10 +187,10 @@ export function ProfileModal({
                     key={a}
                     type="button"
                     onClick={() => toggleAllergen(a)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium border capitalize cursor-pointer ${
                       active
-                        ? "bg-red-50 border-red-300 text-red-700"
-                        : "bg-slate-50 border-slate-200 text-slate-600"
+                        ? "bg-[#fef3f2] border-[#fecdca] text-[#b42318]"
+                        : "bg-[#faf8f5] border-[#e6e1d8] text-[#57534e] hover:border-[#d4cdc0]"
                     }`}
                   >
                     {a.replace("_", " ")}
@@ -186,13 +200,22 @@ export function ProfileModal({
             </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-2.5 rounded-lg text-sm cursor-pointer"
-          >
-            {saving ? "Saving..." : "Save Profile"}
-          </button>
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 border border-[#d4cdc0] bg-white hover:bg-[#faf8f5] text-[#44403c] font-medium py-2.5 rounded-lg text-sm cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 bg-[#0f5132] hover:bg-[#0b3d26] disabled:opacity-60 text-white font-semibold py-2.5 rounded-lg text-sm cursor-pointer"
+            >
+              {saving ? "Saving..." : "Save Changes"}
+            </button>
+          </div>
         </form>
       </div>
     </div>

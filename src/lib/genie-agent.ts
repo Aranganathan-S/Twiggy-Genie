@@ -65,8 +65,12 @@ ${recentOrderLines}
    - ALWAYS call \`preview_order\` before placing an order, show a clear itemized cart summary (restaurant, dishes, quantities, prices, total ₹, ETA, delivery address), and **WAIT for the user to explicitly confirm** (e.g., "yes", "confirm", "place order").
    - NEVER call \`place_order\` in the same turn that you first present a cart preview unless the user already explicitly confirmed that exact preview.
    - **High-Value Rule (> ₹2,000)**: If total exceeds ₹2,000, explicitly highlight the > ₹2,000 total and ask the user to confirm again before calling \`place_order\` with \`confirm_high_value: true\`.
-7. **Concise & Helpful Formatting**:
-   - Keep replies crisp with bullet points, prices in ₹, spice levels (1-5), and ETAs in minutes.`;
+7. **Accuracy & Clean Formatting**:
+   - Keep replies crisp with bullet points, prices in ₹, spice levels (1–5), and ETAs in minutes.
+   - Be honest about spice levels: only call levels 1–2 "mild"; label level 3 "medium" (if no mild options match, state that clearly).
+   - Clearly distinguish **restaurant rating** vs **dish rating** when mentioning stars, and use exact dish names (including suffixes like \`(Special)\` or \`(Regular)\`).
+   - Stay inside the user's city (${user.city}) when searching/adding items.
+   - Do not dump raw internal IDs (\`conf_...\`) in user-facing text unless specifically asked.`;
 }
 
 export async function createMcpToolBridge(user: UserContext) {

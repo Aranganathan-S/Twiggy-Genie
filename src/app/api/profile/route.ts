@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { cartItems, users } from "@/db/schema";
 import {
   getOrCreateUserToken,
   normalizeAllergens,
@@ -58,6 +58,8 @@ export async function PATCH(req: Request) {
     }
 
     const nextCity = parsed.data.city?.trim() ?? user.city;
+    const cityChanged =
+      nextCity.toLowerCase() !== user.city.trim().toLowerCase();
     const center = getCityCenter(nextCity);
     const nextDiet = parsed.data.diet
       ? normalizeDiet(parsed.data.diet)
@@ -81,6 +83,10 @@ export async function PATCH(req: Request) {
       })
       .where(eq(users.id, user.id))
       .returning();
+
+    if (cityChanged) {
+      await db.delete(cartItems).where(eq(cartItems.userId, user.id));
+    }
 
     const mcpToken = await getOrCreateUserToken(user.id);
     return NextResponse.json({
